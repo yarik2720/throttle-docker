@@ -1,0 +1,132 @@
+name: throttle
+
+services:
+  app:
+    image: throttle-app:latest
+    build:
+      context: ..
+      dockerfile: deploy/throttle.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-18080}:80"
+    environment: &throttle-env
+      THROTTLE_DB_HOST: mysql
+      THROTTLE_DB_NAME: ${MYSQL_DATABASE:-throttle}
+      THROTTLE_DB_USER: ${MYSQL_USER:-throttle}
+      THROTTLE_DB_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD}
+      THROTTLE_REDIS_HOST: redis
+      THROTTLE_REDIS_PORT: 6379
+      THROTTLE_HOSTNAME: ${THROTTLE_HOSTNAME:-localhost}
+      THROTTLE_DEBUG: ${THROTTLE_DEBUG:-0}
+      THROTTLE_MAINTENANCE: ${THROTTLE_MAINTENANCE:-0}
+      THROTTLE_STEAM_API_KEY: ${THROTTLE_STEAM_API_KEY:-}
+      THROTTLE_ACCELERATOR_VERSION: ${THROTTLE_ACCELERATOR_VERSION:-}
+      THROTTLE_ADMINS: ${THROTTLE_ADMINS:-}
+      THROTTLE_DEVELOPERS: ${THROTTLE_DEVELOPERS:-}
+      THROTTLE_TRUSTED_PROXIES: ${THROTTLE_TRUSTED_PROXIES:-}
+      THROTTLE_SYMBOL_STORES: ${THROTTLE_SYMBOL_STORES:-public,microsoft,mozilla}
+      RUN_MIGRATIONS: "1"
+    volumes:
+      - throttle_dumps:/var/www/throttle/dumps
+      - throttle_symbols:/var/www/throttle/symbols
+      - throttle_cache:/var/www/throttle/cache
+      - throttle_logs:/var/www/throttle/logs
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -H \"Host: $${THROTTLE_HOSTNAME}\" http://127.0.0.1/ >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+  worker:
+    image: throttle-app:latest
+    build:
+      context: ..
+      dockerfile: deploy/throttle.Dockerfile
+    restart: unless-stopped
+    command: ["worker"]
+    depends_on:
+      app:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      <<: *throttle-env
+      RUN_MIGRATIONS: "0"
+      CRASH_PROCESS_LIMIT: ${CRASH_PROCESS_LIMIT:-250}
+    volumes:
+      - throttle_dumps:/var/www/throttle/dumps
+      - throttle_symbols:/var/www/throttle/symbols
+      - throttle_cache:/var/www/throttle/cache
+      - throttle_logs:/var/www/throttle/logs
+
+  scheduler:
+    image: throttle-app:latest
+    build:
+      context: ..
+      dockerfile: deploy/throttle.Dockerfile
+    restart: unless-stopped
+    command: ["scheduler"]
+    depends_on:
+      app:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      <<: *throttle-env
+      RUN_MIGRATIONS: "0"
+    volumes:
+      - throttle_dumps:/var/www/throttle/dumps
+      - throttle_symbols:/var/www/throttle/symbols
+      - throttle_cache:/var/www/throttle/cache
+      - throttle_logs:/var/www/throttle/logs
+
+  mysql:
+    image: mysql:5.7
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8
+      - --collation-server=utf8_general_ci
+      - --max_allowed_packet=128M
+      - --innodb_buffer_pool_size=512M
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-throttle}
+      MYSQL_USER: ${MYSQL_USER:-throttle}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  mysql_data:
+  redis_data:
+  throttle_dumps:
+  throttle_symbols:
+  throttle_cache:
+  throttle_logs:

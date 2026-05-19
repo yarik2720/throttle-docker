@@ -1,0 +1,9 @@
+throttle/.git
+throttle/vendor
+throttle/.wine
+throttle/cache/*
+throttle/dumps/*
+throttle/logs/*
+throttle/symbols/*
+*.log
+.env
