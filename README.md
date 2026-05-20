@@ -1,6 +1,6 @@
 # throttle-docker
 
-Docker Compose deployment for the legacy `yarik2720/throttle` crash reporting backend used by Accelerator crash reporting for SRCDS/game servers.
+Docker Compose deployment for the legacy `asherkin/throttle` crash reporting backend used by Accelerator crash reporting for SRCDS/game servers.
 
 This repository is expected to be cloned as `throttle-docker`. The Compose project name is pinned to `throttle`, so containers, images, and volumes keep stable names such as `throttle-app-1`, `throttle-worker-1`, and `throttle_mysql_data` even if the checkout directory is different.
 
@@ -28,7 +28,7 @@ throttle-docker/
     `-- composer.json
 ```
 
-Only `README.md`, `.dockerignore`, `.gitignore`, and `deploy/` should be part of this repository. Do not commit `throttle/`, `throttle-next/`, or `throttle-v4/`; they are local upstream checkouts.
+Only `README.md`, `.dockerignore`, `.gitignore`, and `deploy/` should be part of this repository. Do not commit `throttle/`; they are local upstream checkouts.
 
 ## What is included
 
